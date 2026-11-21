@@ -255,16 +255,8 @@ func BaselineQueries(opts BaselineOptions) {
 		os.Exit(11)
 	}
 
-	// Build a Suite for path filtering
-	ignorePatterns := []string{}
-	cfg, cfgErr := ReadConfig(opts.Root)
-	if cfgErr == nil {
-		ignorePatterns = cfg.Ignore
-	}
-	suite := Walk(opts.Root, ignorePatterns)
-	suite.SetRunFilter(opts.RunFilter)
-	suite.SetPathFilters(opts.Paths)
-	if err := suite.checkUnfilled(plannedQueries); err != nil {
+	filters := newFilters(opts.RunFilter, opts.Paths)
+	if err := checkUnfilled(plannedQueries, filters); err != nil {
 		fmt.Print(err)
 		os.Exit(11)
 	}
@@ -273,21 +265,10 @@ func BaselineQueries(opts BaselineOptions) {
 	failed := 0
 
 	for _, pq := range plannedQueries {
-		fileName := filepath.Base(pq.SQLPath)
-		if !suite.matchesRunFilter(fileName, pq.Query.Name) {
-			continue
-		}
-		if !suite.matchesPathFilter(pq.RelPath) {
-			continue
-		}
-
-		opts := pq.Query.GetRegressQLOptions()
-		if opts.NoTest {
-			fmt.Printf("  Skipping query '%s' (notest)\n", pq.Query.Name)
-			continue
-		}
-		if opts.NoBaseline {
-			fmt.Printf("  Skipping query '%s' (nobaseline)\n", pq.Query.Name)
+		if ok, reason := filters.selects(pq, skips{noTest: true, noBaseline: true}); !ok {
+			if reason != "" {
+				fmt.Printf("  Skipping query '%s' (%s)\n", pq.Query.Name, reason)
+			}
 			continue
 		}
 

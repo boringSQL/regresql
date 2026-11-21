@@ -55,19 +55,18 @@ func DiffSnapshots(root string, from, to *SnapshotInfo, queryFilter, runFilter s
 	}
 
 	suite := Walk(root, config.Ignore)
-	if runFilter != "" {
-		suite.SetRunFilter(runFilter)
-	}
+	var paths []string
 	if queryFilter != "" {
-		suite.SetPathFilters([]string{queryFilter})
+		paths = []string{queryFilter}
 	}
+	filters := newFilters(runFilter, paths)
 
 	result := &SnapshotDiffResult{
 		FromTag: FormatSnapshotRef(from),
 		ToTag:   FormatSnapshotRef(to),
 	}
 
-	queries, err := collectDiffQueries(suite)
+	queries, err := collectDiffQueries(suite, filters)
 	if err != nil {
 		return nil, fmt.Errorf("failed to collect queries: %w", err)
 	}
@@ -280,7 +279,7 @@ func diffRowsEqual(a, b []any) bool {
 	return true
 }
 
-func collectDiffQueries(s *Suite) ([]*diffQuery, error) {
+func collectDiffQueries(s *Suite, filters filters) ([]*diffQuery, error) {
 	var queries []*diffQuery
 
 	for _, folder := range s.Dirs {
@@ -288,7 +287,7 @@ func collectDiffQueries(s *Suite) ([]*diffQuery, error) {
 			qfile := filepath.Join(s.Root, folder.Dir, name)
 			relPath := filepath.Join(folder.Dir, name)
 
-			if len(s.pathFilters) > 0 && !s.matchesPathFilter(relPath) {
+			if !filters.matchesPath(relPath) {
 				continue
 			}
 
@@ -298,10 +297,8 @@ func collectDiffQueries(s *Suite) ([]*diffQuery, error) {
 			}
 
 			for queryName, q := range parsedQueries {
-				if !s.matchesRunFilter(name, queryName) {
-					continue
-				}
-				if opts := q.GetRegressQLOptions(); opts.NoTest {
+				pq := &PlannedQuery{Query: q, SQLPath: qfile, RelPath: relPath}
+				if ok, _ := filters.selects(pq, skips{noTest: true}); !ok {
 					continue
 				}
 

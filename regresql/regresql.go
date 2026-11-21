@@ -78,8 +78,7 @@ func Update(opts UpdateOptions) {
 	}
 
 	suite := Walk(opts.Root, ignorePatterns)
-	suite.SetRunFilter(opts.RunFilter)
-	suite.SetPathFilters(opts.Paths)
+	filters := newFilters(opts.RunFilter, opts.Paths)
 	config, err = suite.readConfig()
 	if err != nil {
 		fmt.Printf("Error: %s\n", err)
@@ -154,7 +153,7 @@ func Update(opts UpdateOptions) {
 		DryRun:      opts.DryRun,
 		Snapshot:    currentSnapshot,
 	}
-	if err := suite.createExpectedResults(config, updateOpts); err != nil {
+	if err := suite.createExpectedResults(config, filters, updateOpts); err != nil {
 		fmt.Print(err.Error())
 		os.Exit(12)
 	}
@@ -358,7 +357,7 @@ func Test(opts TestOptions) {
 	}
 
 	suite := Walk(opts.Root, ignorePatterns)
-	suite.SetRunFilter(opts.RunFilter)
+	filters := newFilters(opts.RunFilter, nil)
 	config, err = suite.readConfig()
 	if err != nil {
 		fmt.Fprintf(progress, "Error: %s\n", err)
@@ -464,7 +463,7 @@ func Test(opts TestOptions) {
 		})
 	}
 
-	summary, err := suite.testQueries(config, formatter, opts.OutputPath, opts.Commit, opts.Generic, env)
+	summary, err := suite.testQueries(config, filters, formatter, opts.OutputPath, opts.Commit, opts.Generic, env)
 	if err != nil {
 		fmt.Fprint(progress, err.Error())
 		switch {

@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
-	"strings"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
@@ -42,8 +40,6 @@ type (
 		ExpectedDir   string
 		OutDir        string
 		BaselineDir   string
-		runFilter     string
-		pathFilters   []string
 		ignoreMatcher *IgnoreMatcher
 	}
 
@@ -84,7 +80,6 @@ func newSuite(root string) *Suite {
 		ExpectedDir: expectedDir,
 		OutDir:      outDir,
 		BaselineDir: baselineDir,
-		runFilter:   "",
 	}
 }
 
@@ -167,96 +162,19 @@ func Walk(root string, configIgnorePatterns []string) *Suite {
 	return suite
 }
 
-// SetRunFilter sets the run filter pattern for the suite
-func (s *Suite) SetRunFilter(pattern string) {
-	s.runFilter = pattern
-}
-
-// SetPathFilters sets the path filters for the suite
-func (s *Suite) SetPathFilters(paths []string) {
-	s.pathFilters = paths
-}
-
-// matchesPathFilter checks if a file path matches any of the path filters
-// Returns true if there's no filter set, or if the path matches any filter
-func (s *Suite) matchesPathFilter(filePath string) bool {
-	if len(s.pathFilters) == 0 {
-		return true
-	}
-
-	cleanPath := filepath.Clean(filePath)
-
-	for _, pattern := range s.pathFilters {
-		cleanPattern := filepath.Clean(pattern)
-
-		// Exact match
-		if cleanPath == cleanPattern {
-			return true
-		}
-
-		// Directory prefix match - ensure we match on path boundaries
-		// e.g., "orders" should match "orders/get.sql" but not "orders_old/get.sql"
-		if strings.HasPrefix(cleanPath, cleanPattern+string(filepath.Separator)) {
-			return true
-		}
-
-		// Glob pattern match
-		if matched, _ := filepath.Match(cleanPattern, cleanPath); matched {
-			return true
-		}
-	}
-	return false
-}
-
-// matchesRunFilter checks if a file name or query name matches the run filter
-// Returns true if there's no filter set, or if either the file name or query name matches
-func (s *Suite) matchesRunFilter(fileName, queryName string) bool {
-	// If no filter is set, match everything
-	if s.runFilter == "" {
-		return true
-	}
-
-	// Try to compile the regex pattern
-	re, err := regexp.Compile(s.runFilter)
-	if err != nil {
-		// If the pattern is invalid, treat it as a literal string match
-		return strings.Contains(fileName, s.runFilter) || strings.Contains(queryName, s.runFilter)
-	}
-
-	// Match against both file name and query name
-	return re.MatchString(fileName) || re.MatchString(queryName)
-}
-
-// Println pretty prints the Suite, respecting the run filter if set.
+// Println pretty prints the Suite
 func (s *Suite) Println() {
 	fmt.Printf("%s\n", s.Root)
 	for _, folder := range s.Dirs {
-		var matching []string
+		fmt.Printf("  %s/\n", folder.Dir)
 		for _, name := range folder.Files {
-			if s.runFilter == "" {
-				matching = append(matching, name)
-				continue
-			}
-			qfile := filepath.Join(s.Root, folder.Dir, name)
-			queries, _ := parseQueryFile(qfile)
-			for _, q := range queries {
-				if s.matchesRunFilter(name, q.Name) {
-					matching = append(matching, name)
-					break
-				}
-			}
-		}
-		if len(matching) > 0 {
-			fmt.Printf("  %s/\n", folder.Dir)
-			for _, name := range matching {
-				fmt.Printf("    %s\n", name)
-			}
+			fmt.Printf("    %s\n", name)
 		}
 	}
 }
 
 // createExpectedResults walks plan files and runs their queries, storing results in expected files
-func (s *Suite) createExpectedResults(cfg Config, opts createExpectedOptions) error {
+func (s *Suite) createExpectedResults(cfg Config, filters filters, opts createExpectedOptions) error {
 	db, err := openSessionDB(cfg.PgUri)
 	if err != nil {
 		return fmt.Errorf("Failed to connect to '%s': %s\n", cfg.PgUri, err)
@@ -282,23 +200,14 @@ func (s *Suite) createExpectedResults(cfg Config, opts createExpectedOptions) er
 	if err != nil {
 		return fmt.Errorf("failed to walk plans: %w", err)
 	}
-	if err := s.checkUnfilled(plannedQueries); err != nil {
+	if err := checkUnfilled(plannedQueries, filters); err != nil {
 		return err
 	}
 
 	expectedDirs := make(map[string]*lazyDir)
 
 	for _, pq := range plannedQueries {
-		fileName := filepath.Base(pq.SQLPath)
-		if !s.matchesRunFilter(fileName, pq.Query.Name) {
-			continue
-		}
-		if !s.matchesPathFilter(pq.RelPath) {
-			continue
-		}
-
-		qopts := pq.Query.GetRegressQLOptions()
-		if qopts.NoTest {
+		if ok, _ := filters.selects(pq, skips{noTest: true}); !ok {
 			continue
 		}
 
@@ -421,7 +330,7 @@ func fileExists(path string) bool {
 }
 
 // testQueries walks plan files, executes queries, and compares results to expected output
-func (s *Suite) testQueries(cfg Config, formatter OutputFormatter, outputPath string, commit, generic bool, env EnvStatus) (*TestSummary, error) {
+func (s *Suite) testQueries(cfg Config, filters filters, formatter OutputFormatter, outputPath string, commit, generic bool, env EnvStatus) (*TestSummary, error) {
 	db, err := openSessionDB(cfg.PgUri)
 	if err != nil {
 		return nil, fmt.Errorf("Failed to connect to '%s': %s\n", cfg.PgUri, err)
@@ -458,25 +367,18 @@ func (s *Suite) testQueries(cfg Config, formatter OutputFormatter, outputPath st
 	if err != nil {
 		return nil, fmt.Errorf("failed to walk plans: %w", err)
 	}
-	if err := s.checkUnfilled(plannedQueries); err != nil {
+	if err := checkUnfilled(plannedQueries, filters); err != nil {
 		return nil, err
 	}
 
 	outDirs := make(map[string]*lazyDir)
 
 	for _, pq := range plannedQueries {
-		fileName := filepath.Base(pq.SQLPath)
-		if !s.matchesRunFilter(fileName, pq.Query.Name) {
-			continue
-		}
-		if !s.matchesPathFilter(pq.RelPath) {
+		if ok, _ := filters.selects(pq, skips{noTest: true}); !ok {
 			continue
 		}
 
 		opts := pq.Query.GetRegressQLOptions()
-		if opts.NoTest {
-			continue
-		}
 
 		folderDir := filepath.Dir(pq.RelPath)
 		odir, ok := outDirs[folderDir]
@@ -582,7 +484,7 @@ func (s *Suite) runInTransaction(db *sql.DB, commit bool, fn func(tx *sql.Tx) er
 
 // executeAllQueries executes all queries with plan files and saves results to outputDir.
 // Used by migrate command to capture before/after states.
-func (s *Suite) executeAllQueries(pguri, outputDir string, verbose bool) (int, error) {
+func (s *Suite) executeAllQueries(pguri, outputDir string, filters filters, verbose bool) (int, error) {
 	db, err := sql.Open("pgx", pguri)
 	if err != nil {
 		return 0, fmt.Errorf("failed to connect to '%s': %w", pguri, err)
@@ -593,7 +495,7 @@ func (s *Suite) executeAllQueries(pguri, outputDir string, verbose bool) (int, e
 	if err != nil {
 		return 0, fmt.Errorf("failed to walk plans: %w", err)
 	}
-	if err := s.checkUnfilled(plannedQueries); err != nil {
+	if err := checkUnfilled(plannedQueries, filters); err != nil {
 		return 0, err
 	}
 
@@ -601,8 +503,7 @@ func (s *Suite) executeAllQueries(pguri, outputDir string, verbose bool) (int, e
 	outDirs := make(map[string]*lazyDir)
 
 	for _, pq := range plannedQueries {
-		opts := pq.Query.GetRegressQLOptions()
-		if opts.NoTest {
+		if ok, _ := filters.selects(pq, skips{noTest: true}); !ok {
 			continue
 		}
 

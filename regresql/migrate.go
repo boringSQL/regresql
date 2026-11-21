@@ -99,10 +99,11 @@ func Migrate(opts MigrateOptions) int {
 	// 4. Discover queries
 	ignorePatterns := cfg.Ignore
 	suite := Walk(opts.Root, ignorePatterns)
+	filters := newFilters("", nil)
 
 	// 5. Execute all queries -> save to beforeDir
 	fmt.Println("Capturing query results BEFORE migration...")
-	beforeCount, err := suite.executeAllQueries(cfg.PgUri, beforeDir, opts.Verbose)
+	beforeCount, err := suite.executeAllQueries(cfg.PgUri, beforeDir, filters, opts.Verbose)
 	if err != nil {
 		fmt.Printf("Error executing queries: %s\n", err)
 		return 1
@@ -119,7 +120,7 @@ func Migrate(opts MigrateOptions) int {
 
 	// 7. Execute all queries -> save to afterDir
 	fmt.Println("Capturing query results AFTER migration...")
-	afterCount, err := suite.executeAllQueries(cfg.PgUri, afterDir, opts.Verbose)
+	afterCount, err := suite.executeAllQueries(cfg.PgUri, afterDir, filters, opts.Verbose)
 	if err != nil {
 		fmt.Printf("Error executing queries: %s\n", err)
 		return 1

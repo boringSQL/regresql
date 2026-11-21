@@ -44,10 +44,8 @@ func TestCheckUnfilled(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			suite := Walk(root, nil)
-			suite.SetRunFilter(tt.runFilter)
 
-			err = suite.checkUnfilled(pqs)
+			err = checkUnfilled(pqs, newFilters(tt.runFilter, nil))
 			if tt.wantErr == "" {
 				if err != nil {
 					t.Fatalf("unexpected error: %v", err)
@@ -81,7 +79,7 @@ func TestAddedPlanIsRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = Walk(root, nil).checkUnfilled(pqs)
+	err = checkUnfilled(pqs, newFilters("", nil))
 	if err == nil || !strings.Contains(err.Error(), "q.yaml: 1.id") || !strings.Contains(err.Error(), "q.yaml: 1.name") {
 		t.Fatalf("error = %v, want both 1.id and 1.name listed", err)
 	}

@@ -47,13 +47,10 @@ func WalkPlans(root string) ([]*PlannedQuery, error) {
 }
 
 // checkUnfilled refuses to run when a selected plan still holds placeholder bindings
-func (s *Suite) checkUnfilled(pqs []*PlannedQuery) error {
+func checkUnfilled(pqs []*PlannedQuery, filters filters) error {
 	var unfilled []string
 	for _, pq := range pqs {
-		if !s.matchesRunFilter(filepath.Base(pq.SQLPath), pq.Query.Name) || !s.matchesPathFilter(pq.RelPath) {
-			continue
-		}
-		if pq.Query.GetRegressQLOptions().NoTest {
+		if ok, _ := filters.selects(pq, skips{noTest: true}); !ok {
 			continue
 		}
 		for _, key := range pq.Plan.unfilledBindings() {
