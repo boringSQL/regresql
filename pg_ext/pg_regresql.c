@@ -19,6 +19,7 @@
 
 #include "access/htup_details.h"
 #include "catalog/pg_class.h"
+#include "optimizer/pathnode.h"
 #include "optimizer/plancat.h"
 #include "utils/guc.h"
 #include "utils/syscache.h"
@@ -27,27 +28,17 @@ PG_MODULE_MAGIC;
 
 PGDLLEXPORT void _PG_init(void);
 
-// hook chaining
-static get_relation_info_hook_type prev_hook = NULL;
-
 // marker so callers can probe current_setting('pg_regresql.active')
 static bool pg_regresql_active = true;
 
-// regresql hook function
 static void
-override_relation_stats(PlannerInfo *root,
-                        Oid relid,
-                        bool inhparent,
-                        RelOptInfo *rel)
+override_relation_stats(RelOptInfo *rel, Oid relid)
 {
     HeapTuple       tuple;
     Form_pg_class   pg_class_row;
     int32           catalog_pages;
     float4          catalog_tuples;
     int32           catalog_allvisible;
-
-    if (prev_hook != NULL)
-        prev_hook(root, relid, inhparent, rel);
 
     tuple = SearchSysCache1(RELOID, ObjectIdGetDatum(relid));
     if (!HeapTupleIsValid(tuple))
@@ -118,6 +109,41 @@ override_relation_stats(PlannerInfo *root,
     }
 }
 
+/*
+ * PG 19 moved the callback from get_relation_info() to build_simple_rel(),
+ * so it hands us the range table entry instead of relid and inhparent.
+ */
+#if PG_VERSION_NUM >= 190000
+
+static build_simple_rel_hook_type prev_hook = NULL;
+
+static void
+planner_relation_hook(PlannerInfo *root, RelOptInfo *rel, RangeTblEntry *rte)
+{
+    if (prev_hook != NULL)
+        prev_hook(root, rel, rte);
+
+    if (rte->rtekind != RTE_RELATION)
+        return;
+
+    override_relation_stats(rel, rte->relid);
+}
+
+#else
+
+static get_relation_info_hook_type prev_hook = NULL;
+
+static void
+planner_relation_hook(PlannerInfo *root, Oid relid, bool inhparent, RelOptInfo *rel)
+{
+    if (prev_hook != NULL)
+        prev_hook(root, relid, inhparent, rel);
+
+    override_relation_stats(rel, relid);
+}
+
+#endif
+
 void
 _PG_init(void)
 {
@@ -132,6 +158,11 @@ _PG_init(void)
     MarkGUCPrefixReserved("pg_regresql");
 
     // setup the hook function
+#if PG_VERSION_NUM >= 190000
+    prev_hook = build_simple_rel_hook;
+    build_simple_rel_hook = planner_relation_hook;
+#else
     prev_hook = get_relation_info_hook;
-    get_relation_info_hook = override_relation_stats;
+    get_relation_info_hook = planner_relation_hook;
+#endif
 }

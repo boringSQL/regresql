@@ -105,7 +105,7 @@ Other use cases are:
 
 ## Compatibility
 
-- PostgreSQL 15+ for the planner hook (`get_relation_info_hook`)
+- PostgreSQL 15+ for the planner hook (`get_relation_info_hook` before 19, `build_simple_rel_hook` from 19)
 - Stats restore functions: 16 and 17 only; 18+ has the relation and attribute ones in core (extended ones only from 19)
 - Should work with `pg_hint_plan`, `hypopg`, and other hook-based extensions (not tested for now)
 

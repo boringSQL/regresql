@@ -1,4 +1,4 @@
--- DROP/CREATE EXTENSION keeps the casts working, 2.1 -> 2.2 update works.
+-- DROP/CREATE EXTENSION keeps the casts working, 2.1 -> 2.2.1 update works.
 \set ON_ERROR_STOP 1
 CREATE OR REPLACE FUNCTION rt.cast_ok() RETURNS bool LANGUAGE plpgsql AS $$
 DECLARE a pg_ndistinct; b pg_dependencies;
@@ -10,7 +10,7 @@ END $$;
 
 DO $$ BEGIN
 	IF NOT rt.cast_ok() THEN RAISE EXCEPTION 'FAIL casts before drop'; END IF;
-	RAISE NOTICE 'PASS casts work with extension 2.2';
+	RAISE NOTICE 'PASS casts work with extension 2.2.1';
 	IF (SELECT count(*) FROM pg_depend d JOIN pg_extension e ON e.oid = d.refobjid
 	     WHERE d.classid = 'pg_proc'::regclass AND d.deptype = 'e' AND e.extname = 'pg_regresql'
 	       AND d.objid::regproc::text LIKE '%regresql_pg_%_in') <> 0 THEN
@@ -47,14 +47,14 @@ DO $$ BEGIN
 END $$;
 ALTER EXTENSION pg_regresql UPDATE;
 DO $$ BEGIN
-	IF (SELECT extversion FROM pg_extension WHERE extname = 'pg_regresql') <> '2.2' THEN
-		RAISE EXCEPTION 'FAIL version not 2.2'; END IF;
+	IF (SELECT extversion FROM pg_extension WHERE extname = 'pg_regresql') <> '2.2.1' THEN
+		RAISE EXCEPTION 'FAIL version not 2.2.1'; END IF;
 	IF NOT rt.cast_ok() THEN RAISE EXCEPTION 'FAIL casts after update'; END IF;
 	IF NOT (SELECT pg_restore_extended_stats('schemaname', 'rt', 'relname', 't',
 	        'statistics_schemaname', 'rt', 'statistics_name', 's1', 'inherited', false,
 	        'n_distinct', '[{"attributes" : [11,14], "ndistinct" : 100}, {"attributes" : [11,13], "ndistinct" : 100}, {"attributes" : [13,14], "ndistinct" : 10}, {"attributes" : [11,13,14], "ndistinct" : 100}]'::pg_ndistinct)) THEN
 		RAISE EXCEPTION 'FAIL restore after update'; END IF;
-	RAISE NOTICE 'PASS ALTER EXTENSION UPDATE 2.1 -> 2.2 works, restore works';
+	RAISE NOTICE 'PASS ALTER EXTENSION UPDATE 2.1 -> 2.2.1 works, restore works';
 END $$;
 -- leave the old extension state in a known place
 DROP EXTENSION pg_regresql;
