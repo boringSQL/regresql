@@ -52,7 +52,7 @@ func Migrate(opts MigrateOptions) int {
 	// 2. Restore snapshot (required for migration testing)
 	snapshotPath := GetSnapshotPath(cfg.Snapshot, opts.Root)
 	if _, err := os.Stat(snapshotPath); os.IsNotExist(err) {
-		fmt.Printf("Error: snapshot not found: %s\n", snapshotPath)
+		fmt.Printf("Error: snapshot file not found: %s\n", snapshotPath)
 		fmt.Println("Migration testing requires a snapshot to restore the pre-migration state.")
 		fmt.Println("Run 'regresql snapshot build' to create a snapshot first.")
 		return 1
@@ -61,9 +61,11 @@ func Migrate(opts MigrateOptions) int {
 	fmt.Printf("Restoring snapshot: %s\n", snapshotPath)
 	restoreStart := time.Now()
 	restoreOpts := RestoreOptions{
-		InputPath:      snapshotPath,
-		Clean:          true,
-		TargetDatabase: cfg.Snapshot.RestoreDatabase,
+		InputPath: snapshotPath,
+		Clean:     true,
+	}
+	if cfg.Snapshot != nil {
+		restoreOpts.TargetDatabase = cfg.Snapshot.RestoreDatabase
 	}
 	if err := RestoreSnapshot(cfg.PgUri, restoreOpts); err != nil {
 		fmt.Printf("Error: failed to restore snapshot: %s\n", err)
