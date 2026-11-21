@@ -162,6 +162,12 @@ func Walk(root string, configIgnorePatterns []string) *Suite {
 	return suite
 }
 
+// loadSuite reads regress.yaml and walks root with its ignore patterns
+func loadSuite(root string) (*Suite, Config, error) {
+	cfg, err := ReadConfig(root)
+	return Walk(root, []string(cfg.Ignore)), cfg, err
+}
+
 // Println pretty prints the Suite
 func (s *Suite) Println() {
 	fmt.Printf("%s\n", s.Root)

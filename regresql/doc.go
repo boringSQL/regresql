@@ -18,7 +18,7 @@ and stores the PostgreSQL connection string, in the format expected by the
 github.com/lib/pq library:
 
 	suite := Walk(root, []string{})
-	config, err := suite.readConfig()
+	config, err := ReadConfig(root)
 
 	if err != nil {
 		fmt.Printf(err.Error())

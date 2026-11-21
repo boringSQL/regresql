@@ -71,19 +71,13 @@ Update updates the expected files from the queries and their parameters.
 Each query runs in its own transaction that rolls back (unless commit is true).
 */
 func Update(opts UpdateOptions) {
-	config, err := ReadConfig(opts.Root)
-	ignorePatterns := []string{}
-	if err == nil {
-		ignorePatterns = config.Ignore
-	}
-
-	suite := Walk(opts.Root, ignorePatterns)
-	filters := newFilters(opts.RunFilter, opts.Paths)
-	config, err = suite.readConfig()
+	suite, config, err := loadSuite(opts.Root)
 	if err != nil {
 		fmt.Printf("Error: %s\n", err)
 		os.Exit(3)
 	}
+
+	filters := newFilters(opts.RunFilter, opts.Paths)
 
 	// Load snapshot metadata for baseline tracking
 	snapshotsDir := GetSnapshotsDir(opts.Root)
@@ -350,19 +344,13 @@ func Test(opts TestOptions) {
 	progress = progressWriter(opts.FormatName, opts.OutputPath)
 	defer func() { progress = os.Stdout }()
 
-	config, err := ReadConfig(opts.Root)
-	ignorePatterns := []string{}
-	if err == nil {
-		ignorePatterns = config.Ignore
-	}
-
-	suite := Walk(opts.Root, ignorePatterns)
-	filters := newFilters(opts.RunFilter, nil)
-	config, err = suite.readConfig()
+	suite, config, err := loadSuite(opts.Root)
 	if err != nil {
 		fmt.Fprintf(progress, "Error: %s\n", err)
 		os.Exit(3)
 	}
+
+	filters := newFilters(opts.RunFilter, nil)
 
 	// If specific snapshot requested, resolve and use it
 	var snapshotOverride string
@@ -509,12 +497,6 @@ func hasSeverityViolation(results []TestResult, strict bool) bool {
 
 // List walks a repository, builds a Suite instance and pretty prints it.
 func List(dir string) {
-	config, err := ReadConfig(dir)
-	ignorePatterns := []string{}
-	if err == nil {
-		ignorePatterns = config.Ignore
-	}
-
-	suite := Walk(dir, ignorePatterns)
+	suite, _, _ := loadSuite(dir)
 	suite.Println()
 }

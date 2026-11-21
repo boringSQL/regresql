@@ -69,13 +69,7 @@ func (d *DiscoveryResult) StatusDetail() string {
 
 // Discover walks the codebase and returns the test status of each SQL file
 func Discover(opts DiscoverOptions) ([]DiscoveryResult, error) {
-	config, err := ReadConfig(opts.Root)
-	ignorePatterns := []string{}
-	if err == nil {
-		ignorePatterns = config.Ignore
-	}
-
-	suite := Walk(opts.Root, ignorePatterns)
+	suite, _, _ := loadSuite(opts.Root)
 
 	var results []DiscoveryResult
 
@@ -180,13 +174,7 @@ func PrintDiscoveryResults(results []DiscoveryResult, showDetail bool, newOnly .
 
 // AddQueries adds SQL files to the test suite by creating plan files
 func AddQueries(opts AddOptions) error {
-	config, err := ReadConfig(opts.Root)
-	ignorePatterns := []string{}
-	if err == nil {
-		ignorePatterns = config.Ignore
-	}
-
-	suite := Walk(opts.Root, ignorePatterns)
+	suite, _, _ := loadSuite(opts.Root)
 
 	// Expand paths to actual SQL files
 	sqlFiles, err := expandPaths(opts.Root, opts.Paths, suite)
@@ -272,13 +260,7 @@ func AddQueries(opts AddOptions) error {
 
 // RemoveQueries removes SQL files from the test suite
 func RemoveQueries(opts RemoveOptions) error {
-	config, err := ReadConfig(opts.Root)
-	ignorePatterns := []string{}
-	if err == nil {
-		ignorePatterns = config.Ignore
-	}
-
-	suite := Walk(opts.Root, ignorePatterns)
+	suite, _, _ := loadSuite(opts.Root)
 
 	// Expand paths to actual SQL files
 	sqlFiles, err := expandPaths(opts.Root, opts.Paths, suite)

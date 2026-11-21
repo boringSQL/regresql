@@ -123,14 +123,6 @@ func (s *Suite) setupConfig(pguri string) {
 	}
 }
 
-func (s *Suite) readConfig() (Config, error) {
-	cfg, err := loadConfig(s.getRegressConfigFile())
-	if err != nil {
-		return cfg, err
-	}
-	return withEnvOverride(cfg), nil
-}
-
 // ReadConfig reads the configuration from the regress.yaml file
 func ReadConfig(root string) (Config, error) {
 	cfg, err := ReadConfigFile(root)
